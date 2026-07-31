@@ -53,11 +53,12 @@ Then TermHere quits.
 
 ## Set it up
 
-> **Release status:** the app is working and Developer ID signed. A public
-> download will be added after the first notarized release. For now, build it
-> locally using the instructions below.
+> **Latest release:** [TermHere 0.1.0](https://github.com/jakerains/TermHere/releases/tag/v0.1.0)
+> is a universal, Developer ID signed, Apple-notarized build. Download the ZIP,
+> move `TermHere.app` into Applications, and continue below.
 
-1. Build TermHere and move `TermHere.app` into Applications.
+1. Download the [latest release](https://github.com/jakerains/TermHere/releases/latest),
+   unzip it, and move `TermHere.app` into Applications.
 2. Open it once and choose your terminal.
 3. Use **Test now** and approve the Finder Automation prompt.
 4. Hold <kbd>Command</kbd> and drag `TermHere.app` from Applications into
