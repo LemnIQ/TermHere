@@ -163,6 +163,7 @@ request.
 ## Project notes
 
 - [Architecture](./docs/ARCHITECTURE.md)
+- [Launch image](./docs/images/termhere-launch.png)
 - [Contributing](./CONTRIBUTING.md)
 - [Security](./SECURITY.md)
 
