@@ -15,9 +15,17 @@ let package = Package(
         .target(
             name: "TermHereKit"
         ),
+        .target(
+            name: "FinderAlias",
+            linkerSettings: [.linkedFramework("CoreServices")]
+        ),
         .executableTarget(
             name: "TermHere",
-            dependencies: ["TermHereKit"]
+            dependencies: ["TermHereKit", "FinderAlias"]
+        ),
+        .testTarget(
+            name: "TermHereTests",
+            dependencies: ["TermHere"]
         ),
         .testTarget(
             name: "TermHereKitTests",

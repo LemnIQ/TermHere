@@ -14,31 +14,19 @@ final class PreferencesStore: ObservableObject {
 
     private let defaults: UserDefaults
 
-    @Published var terminalID: TerminalID {
-        didSet { defaults.set(terminalID.rawValue, forKey: Key.terminalID) }
-    }
+    @Published var terminalID: TerminalID
+    @Published var customApplicationPath: String
+    @Published var customExecutablePath: String
+    @Published var customArgumentsText: String
+    @Published var warpOpensNewWindow: Bool
+    @Published private(set) var setupComplete: Bool
+    private let applicationURL: @MainActor (TerminalID) -> URL?
 
-    @Published var customApplicationPath: String {
-        didSet { defaults.set(customApplicationPath, forKey: Key.customApplicationPath) }
-    }
-
-    @Published var customExecutablePath: String {
-        didSet { defaults.set(customExecutablePath, forKey: Key.customExecutablePath) }
-    }
-
-    @Published var customArgumentsText: String {
-        didSet { defaults.set(customArgumentsText, forKey: Key.customArgumentsText) }
-    }
-
-    @Published var warpOpensNewWindow: Bool {
-        didSet { defaults.set(warpOpensNewWindow, forKey: Key.warpOpensNewWindow) }
-    }
-
-    @Published var setupComplete: Bool {
-        didSet { defaults.set(setupComplete, forKey: Key.setupComplete) }
-    }
-
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        applicationURL: @escaping @MainActor (TerminalID) -> URL? = { TerminalCatalog.applicationURL(for: $0) }
+    ) {
+        self.applicationURL = applicationURL
         self.defaults = defaults
 
         let storedTerminalID = defaults.string(forKey: Key.terminalID)
@@ -60,17 +48,78 @@ final class PreferencesStore: ObservableObject {
             .filter { !$0.isEmpty }
     }
 
+    // The settings window edits this in-memory draft. Test now uses it directly.
     var isConfigurationReady: Bool {
+        (try? launchPlan(directoryURL: FileManager.default.homeDirectoryForCurrentUser)) != nil
+    }
+
+    func save() throws {
+        _ = try launchPlan(directoryURL: FileManager.default.homeDirectoryForCurrentUser)
+        defaults.set(customApplicationPath, forKey: Key.customApplicationPath)
+        defaults.set(customExecutablePath, forKey: Key.customExecutablePath)
+        defaults.set(customArgumentsText, forKey: Key.customArgumentsText)
+        defaults.set(warpOpensNewWindow, forKey: Key.warpOpensNewWindow)
+        defaults.set(terminalID.rawValue, forKey: Key.terminalID)
+        defaults.set(true, forKey: Key.setupComplete)
+        setupComplete = true
+    }
+
+    func launchPlan(directoryURL: URL) throws -> TerminalLaunchPlan {
         switch terminalID {
-        case .appleTerminal, .warp, .iTerm2, .ghostty:
-            true
+        case .warp:
+            guard applicationURL(.warp) != nil else {
+                throw TerminalLauncherError.applicationNotInstalled("Warp")
+            }
+            return try TerminalLaunchPlanner.warp(
+                directoryURL: directoryURL,
+                opensNewWindow: warpOpensNewWindow
+            )
+
+        case .appleTerminal, .iTerm2, .ghostty:
+            guard let applicationURL = applicationURL(terminalID) else {
+                let name: String = switch terminalID {
+                case .appleTerminal: "Terminal"
+                case .iTerm2: "iTerm2"
+                case .ghostty: "Ghostty"
+                default: "The selected terminal"
+                }
+                throw TerminalLauncherError.applicationNotInstalled(name)
+            }
+            return TerminalLaunchPlanner.application(
+                applicationURL: applicationURL,
+                directoryURL: directoryURL
+            )
+
         case .customApplication:
-            !customApplicationPath.isEmpty
-                && FileManager.default.fileExists(atPath: customApplicationPath)
+            guard !customApplicationPath.isEmpty else {
+                throw TerminalLauncherError.customApplicationMissing
+            }
+            let applicationURL = URL(fileURLWithPath: customApplicationPath)
+            guard FileManager.default.fileExists(atPath: applicationURL.path) else {
+                throw TerminalLauncherError.customApplicationUnavailable
+            }
+            return TerminalLaunchPlanner.application(
+                applicationURL: applicationURL,
+                directoryURL: directoryURL
+            )
+
         case .customCommand:
-            !customExecutablePath.isEmpty
-                && FileManager.default.isExecutableFile(atPath: customExecutablePath)
-                && customArgumentTemplates.contains(where: { $0.contains("{path}") })
+            let executableURL: URL?
+            if customExecutablePath.isEmpty {
+                executableURL = nil
+            } else {
+                guard FileManager.default.isExecutableFile(
+                    atPath: customExecutablePath
+                ) else {
+                    throw TerminalLauncherError.customExecutableNotRunnable
+                }
+                executableURL = URL(fileURLWithPath: customExecutablePath)
+            }
+            return try TerminalLaunchPlanner.customCommand(
+                executableURL: executableURL,
+                argumentTemplates: customArgumentTemplates,
+                directoryURL: directoryURL
+            )
         }
     }
 }

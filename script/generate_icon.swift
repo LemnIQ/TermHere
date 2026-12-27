@@ -3,8 +3,9 @@
 import AppKit
 import Foundation
 
-guard CommandLine.arguments.count == 2 else {
-    fputs("usage: generate_icon.swift <output.iconset>\n", stderr)
+let aliasIcon = CommandLine.arguments.dropFirst(2).first == "--alias"
+guard CommandLine.arguments.count == (aliasIcon ? 3 : 2) else {
+    fputs("usage: generate_icon.swift <output.iconset> [--alias]\n", stderr)
     exit(2)
 }
 
@@ -27,6 +28,69 @@ let variants: [(name: String, pixels: Int)] = [
     ("icon_512x512@2x.png", 1024)
 ]
 
+// Finder pins the app itself. The circular glass effect is part of the
+// small icon artwork, so the shortcut keeps its normal one-click action.
+func drawToolbarIcon(pixels: Int) {
+    let scale = CGFloat(pixels) / 64
+    let circle = NSBezierPath(ovalIn: NSRect(
+        x: scale, y: scale, width: 62 * scale, height: 62 * scale
+    ))
+    func graphite(_ white: CGFloat) -> NSColor {
+        NSColor(srgbRed: white + 0.018, green: white + 0.006, blue: white - 0.009, alpha: 0.97)
+    }
+    NSGradient(colors: [graphite(0.31), graphite(0.245), graphite(0.255), graphite(0.30)])!
+        .draw(in: circle, angle: -90)
+    circle.lineWidth = 1.2 * scale
+    NSColor(white: 0.02, alpha: 0.62).setStroke()
+    circle.stroke()
+
+    // A narrow specular rim fades out at the sides of the button.
+    let rim = NSBezierPath(ovalIn: NSRect(
+        x: 1.65 * scale, y: 1.65 * scale, width: 60.7 * scale, height: 60.7 * scale
+    ))
+    let inside = NSBezierPath(ovalIn: rim.bounds.insetBy(dx: scale, dy: scale))
+    rim.append(inside)
+    rim.windingRule = .evenOdd
+    NSGradient(colors: [
+        NSColor(white: 1, alpha: 0.29), NSColor(white: 1, alpha: 0.06),
+        NSColor.clear, NSColor(white: 1, alpha: 0.04), NSColor(white: 1, alpha: 0.23)
+    ])!.draw(in: rim, angle: -90)
+
+    let path = NSBezierPath()
+    func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+        NSPoint(x: x * scale, y: y * scale)
+    }
+    path.move(to: point(16, 23))
+    path.line(to: point(16, 41))
+    path.curve(to: point(20, 45), controlPoint1: point(16, 44), controlPoint2: point(17, 45))
+    path.line(to: point(26, 45))
+    path.curve(to: point(31, 41), controlPoint1: point(29, 45), controlPoint2: point(29, 41))
+    path.line(to: point(44, 41))
+    path.curve(to: point(48, 37), controlPoint1: point(47, 41), controlPoint2: point(48, 40))
+    path.line(to: point(48, 23))
+    path.curve(to: point(44, 19), controlPoint1: point(48, 20), controlPoint2: point(47, 19))
+    path.line(to: point(20, 19))
+    path.curve(to: point(16, 23), controlPoint1: point(17, 19), controlPoint2: point(16, 20))
+    path.close()
+    if pixels > 16 {
+        path.move(to: point(16, 39.5))
+        path.line(to: point(46, 39.5))
+    }
+    path.lineJoinStyle = .round
+    path.lineCapStyle = .round
+    path.lineWidth = (pixels == 16 ? 4 : 2.8) * scale
+    NSColor(srgbRed: 0.99, green: 0.98, blue: 0.96, alpha: 1).setStroke()
+    path.stroke()
+    path.removeAllPoints()
+    path.move(to: point(24, 34))
+    path.line(to: point(29, 30))
+    path.line(to: point(24, 26))
+    path.move(to: point(33, 25.5))
+    path.line(to: point(40, 25.5))
+    path.lineWidth = (pixels == 16 ? 3.6 : 2.4) * scale
+    path.stroke()
+}
+
 func renderIcon(pixels: Int) throws -> Data {
     let size = NSSize(width: pixels, height: pixels)
     guard let bitmap = NSBitmapImageRep(
@@ -48,6 +112,20 @@ func renderIcon(pixels: Int) throws -> Data {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
 
+    if aliasIcon || pixels <= 64 {
+        drawToolbarIcon(pixels: pixels)
+    } else {
+        drawFullColorIcon(pixels: pixels)
+    }
+    NSGraphicsContext.restoreGraphicsState()
+
+    guard let data = bitmap.representation(using: .png, properties: [:]) else {
+        throw CocoaError(.fileWriteUnknown)
+    }
+    return data
+}
+
+func drawFullColorIcon(pixels: Int) {
     let scale = CGFloat(pixels) / 1024
     NSGraphicsContext.current?.imageInterpolation = .high
 
@@ -113,12 +191,6 @@ func renderIcon(pixels: Int) throws -> Data {
         withAttributes: attributes
     )
 
-    NSGraphicsContext.restoreGraphicsState()
-
-    guard let data = bitmap.representation(using: .png, properties: [:]) else {
-        throw CocoaError(.fileWriteUnknown)
-    }
-    return data
 }
 
 for variant in variants {

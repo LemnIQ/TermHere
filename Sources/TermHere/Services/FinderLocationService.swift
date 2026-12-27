@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import TermHereKit
 
 enum FinderLocationError: LocalizedError {
     case scriptCreationFailed
@@ -19,28 +20,28 @@ enum FinderLocationError: LocalizedError {
 }
 
 struct FinderLocationService {
-    func currentDirectoryURL() throws -> URL {
-        let source = """
+    static let source = """
         tell application "Finder"
             set selectedItems to selection
             if (count of selectedItems) > 0 then
                 set selectedItem to item 1 of selectedItems
                 if class of selectedItem is folder then
-                    return POSIX path of (selectedItem as alias)
+                    return {POSIX path of (selectedItem as alias), ""}
                 else
-                    return POSIX path of (container of selectedItem as alias)
+                    return {POSIX path of (container of selectedItem as alias), ""}
                 end if
             end if
 
             if (count of Finder windows) > 0 then
-                return POSIX path of (target of front Finder window as alias)
+                return {"", POSIX path of (target of front Finder window as alias)}
             end if
         end tell
 
-        return ""
+        return {"", ""}
         """
 
-        guard let script = NSAppleScript(source: source) else {
+    func currentDirectoryURL() throws -> URL {
+        guard let script = NSAppleScript(source: Self.source) else {
             throw FinderLocationError.scriptCreationFailed
         }
 
@@ -57,11 +58,19 @@ struct FinderLocationService {
             throw FinderLocationError.finderFailed(message)
         }
 
-        let path = descriptor.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if path.isEmpty {
-            return FileManager.default.homeDirectoryForCurrentUser
-        }
+        return try Self.directoryURL(from: descriptor)
+    }
 
-        return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+    static func directoryURL(from result: NSAppleEventDescriptor) throws -> URL {
+        guard result.numberOfItems == 2,
+              let selection = result.atIndex(1)?.stringValue,
+              let window = result.atIndex(2)?.stringValue else {
+            throw FinderLocationError.finderFailed("Unexpected Finder response.")
+        }
+        return FinderTargetResolver.directoryURL(
+            selectedDirectoryURL: selection.isEmpty ? nil : URL(fileURLWithPath: selection, isDirectory: true),
+            currentFolderURL: window.isEmpty ? nil : URL(fileURLWithPath: window, isDirectory: true),
+            fallbackURL: FileManager.default.homeDirectoryForCurrentUser
+        )
     }
 }

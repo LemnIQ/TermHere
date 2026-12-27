@@ -7,61 +7,132 @@ struct FinderSetupView: View {
     let onBack: () -> Void
     let onFinish: () -> Void
 
+    private let installer = FinderButtonInstaller()
+    @State private var installed = false
+    @State private var needsRepair = false
+    @State private var busy = false
+    @State private var removing = false
+    @State private var confirming = false
+    @State private var feedback: String?
+    @State private var manual = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             FinderToolbarPreview()
-                .frame(maxWidth: .infinity)
-
-            VStack(spacing: 11) {
-                InstructionRow(
-                    number: 1,
-                    title: "Keep TermHere in Applications",
-                    detail: "The Finder button points to the app, so don’t move it after setup."
-                )
-                InstructionRow(
-                    number: 2,
-                    title: "Command-drag TermHere into Finder’s toolbar",
-                    detail: "Keep holding Command until the green plus appears, then drop."
-                )
-                InstructionRow(
-                    number: 3,
-                    title: "Click to open. Option-click for settings.",
-                    detail: "A normal click runs the action and quits. Option-click brings this window back."
-                )
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(needsRepair ? "Update your Finder button" :
+                            installed ? "TermHere is in your toolbar" : "Open a terminal with one click")
+                        .font(.headline)
+                    Text("TermHere Glass is a shortcut in ~/Applications. Click it to open a terminal or Option-click for settings.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        Button(installed ? "Repair Finder Button" : "Add to Finder") {
+                            removing = false
+                            confirming = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        if installed {
+                            Button("Remove from Finder", role: .destructive) {
+                                removing = true
+                                confirming = true
+                            }
+                        }
+                        if busy { ProgressView().controlSize(.small) }
+                    }
+                    if let feedback {
+                        Text(feedback).font(.callout).textSelection(.enabled)
+                    }
+                    Divider()
+                    DisclosureGroup("Manual setup", isExpanded: $manual) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Hold Command and drag the shortcut into Finder’s toolbar until you see a green plus. To remove it, Command-drag it out of the toolbar.")
+                                .font(.callout).foregroundStyle(.secondary)
+                            HStack {
+                                Button("Show Shortcut") { revealShortcut() }
+                                Button("Show App") { reveal(Bundle.main.bundleURL) }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
             }
-
-            Spacer()
 
             if !isConfigurationReady {
-                Label(
-                    "Choose a valid terminal app or executable before finishing setup.",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .font(.caption)
-                .foregroundStyle(.orange)
+                Text("Choose an available terminal before saving.").font(.caption).foregroundStyle(.orange)
             }
-
             HStack {
                 Button("Back", action: onBack)
-
-                Button("Reveal This App") {
-                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                }
-
                 Spacer()
-
-                Button(isConfigured ? "Save & Reveal App" : "Finish Setup & Reveal App", action: onFinish)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                Button(isConfigured ? "Save & Close" : "Finish Setup", action: onFinish)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!isConfigurationReady)
             }
         }
-        .padding(28)
+        .padding(24)
+        .disabled(busy)
+        .onAppear { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !busy { refresh() }
+        }
+        .alert(removing ? "Remove the Finder button?" : "Set up the Finder button?", isPresented: $confirming) {
+            Button(removing ? "Remove & Relaunch Finder" : "Set Up & Relaunch Finder") {
+                Task { await applyChange() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("TermHere will back up your toolbar and relaunch Finder. Wait for file transfers to finish first. This change takes effect immediately. Your terminal settings are saved separately.")
+        }
+    }
+
+    private func refresh() {
+        do {
+            let toolbar = try installer.toolbar()
+            installed = toolbar.hasButton
+            needsRepair = installed && (!toolbar.hasSingleAlias || !installer.aliasWorks)
+        } catch {
+            feedback = error.localizedDescription
+            manual = true
+        }
+    }
+
+    private func applyChange() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try installer.update(remove: removing)
+            try await installer.refreshFinder(removing: removing)
+            feedback = removing ? "Button removed. The shortcut is still available." :
+                "Finder refreshed. Look for the round folder in the toolbar."
+            manual = false
+        } catch {
+            feedback = error.localizedDescription
+            manual = true
+        }
+        refresh()
+    }
+
+    private func reveal(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    private func revealShortcut() {
+        do {
+            try installer.prepareAlias()
+            reveal(installer.alias)
+        } catch {
+            feedback = error.localizedDescription
+        }
     }
 }
 
 private struct FinderToolbarPreview: View {
+    private static let shortcutIcon = NSImage(contentsOf: FinderButtonInstaller().artwork)
+        ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -87,31 +158,14 @@ private struct FinderToolbarPreview: View {
 
                 Spacer()
 
-                BrandMark(size: 32)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.green)
-                            .background(.white, in: Circle())
-                            .offset(x: 5, y: 4)
-                    }
+                Image(nsImage: Self.shortcutIcon)
+                    .resizable()
+                    .frame(width: 32, height: 32)
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
             .frame(height: 58)
             .background(.ultraThinMaterial)
-
-            HStack {
-                Image(systemName: "folder.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(.blue)
-                Text("Your Finder window")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(18)
-            .frame(height: 76)
-            .background(Color.primary.opacity(0.025))
         }
         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay {
@@ -119,32 +173,5 @@ private struct FinderToolbarPreview: View {
                 .stroke(Color.primary.opacity(0.1))
         }
         .shadow(color: .black.opacity(0.06), radius: 12, y: 5)
-    }
-}
-
-private struct InstructionRow: View {
-    let number: Int
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 13) {
-            Text("\(number)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 25, height: 25)
-                .background(Color.accentColor, in: Circle())
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.callout.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer()
-        }
     }
 }

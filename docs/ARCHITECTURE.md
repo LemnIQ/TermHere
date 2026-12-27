@@ -24,8 +24,15 @@ After setup, a normal launch:
 4. opens the terminal; and
 5. terminates TermHere.
 
-There is no helper process, XPC service, login item, global event monitor, or
-menu-bar extra.
+## Finder button setup
+
+The alias in ~/Applications points at the installed bundle. A separate
+icon set uses the circular drawing at every resolution. FinderToolbar
+rebuilds the ordered item list and the matching index-keyed metadata.
+FinderAlias isolates the legacy alias format used in Finder preferences.
+FinderButtonInstaller checks the snapshot before writing, keeps a local
+backup, and rechecks the saved layout after Finder relaunches. Unknown
+formats fall back to revealing the shortcut for manual placement.
 
 ## Terminal adapters
 

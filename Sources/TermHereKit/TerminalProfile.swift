@@ -1,14 +1,5 @@
 import Foundation
 
-public enum TerminalID: String, CaseIterable, Codable, Sendable {
-    case appleTerminal
-    case warp
-    case iTerm2
-    case ghostty
-    case customApplication
-    case customCommand
-}
-
 public enum TerminalLaunchPlan: Equatable, Sendable {
     case openURL(URL)
     case openApplication(applicationURL: URL, directoryURL: URL)

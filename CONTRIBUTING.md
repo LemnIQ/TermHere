@@ -7,7 +7,7 @@ case for a different product boundary.
 ## Local workflow
 
 ```bash
-git clone https://github.com/jakerains/TermHere.git
+git clone https://github.com/LemnIQ/TermHere.git
 cd TermHere
 swift test
 ./script/build_and_run.sh

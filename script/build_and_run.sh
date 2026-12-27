@@ -44,6 +44,9 @@ else
     SELECTED_IDENTITY="${SELECTED_IDENTITY:--}"
 fi
 
+swift "$ROOT_DIR/script/generate_icon.swift" "$BUILD_DIR/TermHereGlass.iconset" --alias
+iconutil -c icns "$BUILD_DIR/TermHereGlass.iconset" -o "$APP_RESOURCES/TermHereGlass.icns"
+
 if [[ "$SELECTED_IDENTITY" == "-" ]]; then
     codesign \
         --force \

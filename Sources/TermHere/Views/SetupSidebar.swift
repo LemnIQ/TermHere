@@ -74,6 +74,9 @@ struct SetupSidebar: View {
 
             Spacer()
 
+            UpdateButton()
+                .padding(.top, 12)
+
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "moon.zzz.fill")
                     .foregroundStyle(.mint)
