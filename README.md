@@ -6,7 +6,8 @@
   <p><strong>One click from Finder to your terminal.</strong></p>
 
   <p>
-    <a href="https://github.com/LemnIQ/TermHere/releases/latest/download/TermHere.zip"><strong>Download TermHere for Mac</strong></a>
+    <a href="https://github.com/LemnIQ/TermHere/releases/latest/download/TermHere.dmg"><strong>Download TermHere for Mac (.dmg)</strong></a>
+    · <a href="https://github.com/LemnIQ/TermHere/releases/latest/download/TermHere.zip">ZIP alternative</a>
     · <a href="https://github.com/LemnIQ/TermHere/releases/tag/v0.1.10">0.1.10 release notes</a>
   </p>
   <p>Apple silicon and Intel · macOS 14 or later · Developer ID signed · Apple notarized</p>
@@ -37,9 +38,9 @@ item, background helper, or Finder extension.
 
 ## Set it up
 
-1. [Download the ZIP](https://github.com/LemnIQ/TermHere/releases/latest/download/TermHere.zip),
-   unzip it, and move `TermHere.app` to Applications.
-2. Open TermHere, choose a terminal, and click **Continue**.
+1. [Download the DMG](https://github.com/LemnIQ/TermHere/releases/latest/download/TermHere.dmg)
+   and open it. Drag **TermHere** onto **Applications**, then eject the disk image.
+2. Open TermHere from Applications, choose a terminal, and click **Continue**.
 3. Click **Test now**. Allow Finder Automation if macOS asks, then check
    that your terminal opened in the expected folder.
 4. Continue to **Finder button** and click **Add to Finder**. Wait for
@@ -74,9 +75,10 @@ Command-drag a button off the toolbar to remove it.
 ## Update TermHere
 
 Option-click the shortcut and choose **Check for Updates…** in the sidebar.
-If an update is available, choose **View Release**, download the ZIP, quit
-TermHere, and replace the app in Applications. Your saved terminal stays
-in place. If you pinned the app directly in an older version, choose
+If an update is available, choose **View Release** and download the DMG.
+Quit TermHere, open the DMG, and drag **TermHere** onto **Applications**.
+Choose **Replace** when prompted, then eject the disk image. Your saved
+terminal stays in place. If you pinned the app directly in an older version, choose
 **Repair Finder Button** to switch to the round alias.
 
 ## Terminal support
@@ -148,9 +150,19 @@ To notarize and staple the same build, use your own notary Keychain profile.
 NOTARY_PROFILE="termhere-notary" ./script/package_release.sh
 ```
 
-The final archive is written to `dist/TermHere.zip`. GitHub Actions runs the
-test suite and produces an ad-hoc-signed CI artifact for every push and pull
-request.
+To package the notarized app in `dist/TermHere.zip` as a disk image, install
+[uv](https://docs.astral.sh/uv/) for `uvx` and run the following on macOS.
+
+```bash
+NOTARY_PROFILE="termhere-notary" ./script/package_dmg.sh dist/TermHere.zip
+```
+
+The script builds the Finder layout, checks the Applications shortcut and
+a copy of the app, then signs and notarizes `dist/TermHere-<version>.dmg`.
+Publish the disk image as `TermHere.dmg` and the archive as `TermHere.zip`
+so the download links above work across releases.
+
+GitHub Actions runs the tests and produces an ad hoc signed build for CI.
 
 ## Project notes
 
